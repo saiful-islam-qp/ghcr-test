@@ -1,0 +1,15 @@
+services:
+  app:
+    build: .
+    # PORT sets the host port only; the container always listens on 3000.
+    ports:
+      - '${PORT:-3000}:3000'
+    # Run an init process as PID 1 so Node gets stop signals and exits promptly.
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

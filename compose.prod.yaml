@@ -1,0 +1,24 @@
+services:
+  app:
+    image: ghcr.io/saiful-islam-qp/myapp:${IMAGE_TAG:-latest}
+    container_name: myapp
+    init: true
+    restart: unless-stopped
+
+    # Reachable from the host only; put a reverse proxy in front for public access.
+    ports:
+      - '127.0.0.1:3000:3000'
+
+    env_file:
+      - .env
+
+    environment:
+      # Overrides .env so the app always matches the port mapping above.
+      PORT: 3000
+
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
