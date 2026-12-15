@@ -54,6 +54,18 @@ jobs:
             ConnectTimeout 15
           EOF
 
+      # VPS_HOST is a Tailscale IP, so the runner joins the tailnet as a temporary
+      # tag:ci device. Pinned to a commit because it receives a secret.
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          ping: ${{ secrets.VPS_HOST }}
+          # This repo's logs are public.
+          log-mode: quiet
+
       # The .env on the VPS is managed there; never overwrite it.
       - name: Upload compose file
         run: scp compose.prod.yaml "vps:$DEPLOY_DIR/"
