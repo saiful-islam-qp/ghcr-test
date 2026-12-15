@@ -1,6 +1,8 @@
 services:
   app:
     image: ghcr.io/saiful-islam-qp/myapp:${IMAGE_TAG:-latest}
+    # Check GHCR on every `up`, so a new `latest` is picked up.
+    pull_policy: always
     container_name: myapp
     init: true
     restart: unless-stopped
@@ -10,7 +12,8 @@ services:
       - '127.0.0.1:3000:3000'
 
     env_file:
-      - .env
+      - path: .env
+        required: false
 
     environment:
       # Overrides .env so the app always matches the port mapping above.
