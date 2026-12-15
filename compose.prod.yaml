@@ -7,9 +7,9 @@ services:
     init: true
     restart: unless-stopped
 
-    # Reachable from the host only; put a reverse proxy in front for public access.
+    # Publicly reachable over plain HTTP. Docker-published ports can bypass ufw.
     ports:
-      - '127.0.0.1:3000:3000'
+      - '3000:3000'
 
     env_file:
       - path: .env

@@ -1,0 +1,86 @@
+name: Deploy
+
+# Called by docker-image.yml after the image is pushed. Deploys the image
+# tagged with the calling run's commit SHA.
+on:
+  workflow_call:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      # Must exist on the VPS, be writable by VPS_USER and hold the app's .env.
+      DEPLOY_DIR: /opt/myapp
+      # Keep in sync with docker-image.yml and compose.prod.yaml.
+      IMAGE: ghcr.io/saiful-islam-qp/myapp
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret $name is not set"
+              exit 1
+            fi
+          done
+
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host vps
+            HostName $VPS_HOST
+            User $VPS_USER
+            Port ${VPS_PORT:-22}
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            ConnectTimeout 15
+          EOF
+
+      # The .env on the VPS is managed there; never overwrite it.
+      - name: Upload compose file
+        run: scp compose.prod.yaml "vps:$DEPLOY_DIR/"
+
+      - name: Deploy
+        env:
+          GH_PAT: ${{ secrets.GH_PAT }}
+        run: |
+          printf '%s' "$GH_PAT" | ssh vps "docker login ghcr.io -u $GITHUB_ACTOR --password-stdin"
+          ssh vps "cd $DEPLOY_DIR && IMAGE_TAG=$GITHUB_SHA docker compose -f compose.prod.yaml up -d --wait --wait-timeout 120 --remove-orphans"
+
+      # Only touches this app's images. Without --force, Docker refuses to delete
+      # an image a container still uses. A failed cleanup doesn't fail the deploy.
+      - name: Remove old images
+        continue-on-error: true
+        run: |
+          ssh vps bash -s -- "$IMAGE" "$GITHUB_SHA" <<'EOF'
+          docker image ls "$1" --format '{{.Tag}} {{.ID}}' |
+            awk -v image="$1" -v keep="$2" \
+              '$1 != keep { print ($1 == "<none>" ? $2 : image ":" $1) }' |
+            xargs -r docker image rm
+          EOF
+
+      - name: Show container logs
+        if: failure()
+        run: ssh vps "cd $DEPLOY_DIR && docker compose -f compose.prod.yaml logs --tail 100"
+
+      - name: Log out of GHCR on the VPS
+        if: always()
+        run: ssh vps "docker logout ghcr.io"
