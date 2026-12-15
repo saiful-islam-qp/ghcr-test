@@ -33,8 +33,15 @@ export class TodosService {
       completed: false,
       createdAt: new Date('2026-12-15T14:45:00Z'),
     },
+    {
+      id: 5,
+      title: 'Add authorization',
+      completed: false,
+      createdAt: new Date('2026-12-16T09:00:00Z'),
+    },
   ];
-  private nextId = 4;
+
+  private nextId = 5;
 
   findAll(completed?: boolean): Todo[] {
     if (completed === undefined) return this.todos;
