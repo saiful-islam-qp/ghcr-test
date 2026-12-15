@@ -27,6 +27,12 @@ export class TodosService {
       completed: false,
       createdAt: new Date('2026-12-14T08:15:00Z'),
     },
+    {
+      id: 4,
+      title: 'Add authentication',
+      completed: false,
+      createdAt: new Date('2026-12-15T14:45:00Z'),
+    },
   ];
   private nextId = 4;
 
